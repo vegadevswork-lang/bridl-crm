@@ -20,6 +20,34 @@ export function deriveLeadStatus(fields: {
   return 'new';
 }
 
+export function sameTimestamp(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  const ta = new Date(a).getTime();
+  const tb = new Date(b).getTime();
+  if (Number.isNaN(ta) || Number.isNaN(tb)) return a === b;
+  return ta === tb;
+}
+
+const VALID_OUTCOMES = new Set<CallOutcome>([
+  'not_contacted',
+  'interested',
+  'not_picked',
+  'call_later',
+  'not_interested',
+  'deal_won',
+]);
+
+export function isValidOutcome(v: unknown): v is CallOutcome {
+  return typeof v === 'string' && VALID_OUTCOMES.has(v as CallOutcome);
+}
+
+export function isValidIsoOrNull(v: unknown): v is string | null {
+  if (v === null) return true;
+  if (typeof v !== 'string') return false;
+  return !Number.isNaN(new Date(v).getTime());
+}
+
 const BUDGET_LABELS: Record<string, string> = {
   'under-1.3': 'Under ₹1.3 Cr',
   '1.3-3': '₹1.3 Cr – ₹3 Cr',

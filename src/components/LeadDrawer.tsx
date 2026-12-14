@@ -139,14 +139,17 @@ export function LeadDrawer({
     }, 3000);
   };
 
+  const isFollowUpDirty = followUp !== formatDateTimeLocal(lead.follow_up_at);
+  const isNotesDirty = pinnedNotes !== (lead.notes || '');
+  const isApptDirty = appointmentAt !== formatDateTimeLocal(lead.appointment_at);
+
   const handleSaveReminder = async () => {
+    if (!isFollowUpDirty) return;
     setSavingFollowUp(true);
     setReminderSaved(false);
     try {
       const iso = followUp ? new Date(followUp).toISOString() : null;
-      const nextStatus: LeadStatus =
-        lead.status === 'new' && iso ? 'follow_up' : lead.status;
-      const updated = await patchLead({ follow_up_at: iso, status: nextStatus });
+      const updated = await patchLead({ follow_up_at: iso });
       if (updated) {
         setReminderSaved(true);
         showToast(iso ? 'Follow-up saved to database.' : 'Follow-up cleared.');
@@ -157,6 +160,8 @@ export function LeadDrawer({
   };
 
   const handleBookAppointment = async () => {
+    // Allow booking default (+24h) if none was set yet, otherwise skip if unchanged
+    if (lead.appointment_at && !isApptDirty) return;
     setSavingAppt(true);
     setApptSaved(false);
     try {
@@ -165,8 +170,7 @@ export function LeadDrawer({
         : new Date(Date.now() + 24 * 3600 * 1000).toISOString();
       setAppointmentAt(formatDateTimeLocal(iso));
       const updated = await patchLead({
-        status: 'appointment',
-        call_outcome: 'interested',
+        call_outcome: lead.call_outcome === 'deal_won' ? 'deal_won' : 'interested',
         appointment_at: iso,
       });
       if (updated) {
@@ -180,11 +184,16 @@ export function LeadDrawer({
   };
 
   const handleMarkDealClosed = async () => {
-    const updated = await patchLead({ status: 'closed', call_outcome: 'deal_won' });
+    if (lead.status === 'closed' && lead.call_outcome === 'deal_won') {
+      setDealClosedCelebration(true);
+      return;
+    }
+    const updated = await patchLead({ call_outcome: 'deal_won' });
     if (updated) setDealClosedCelebration(true);
   };
 
   const handleSavePinnedNotes = async () => {
+    if (!isNotesDirty) return;
     setSavingPinned(true);
     setPinnedSaved(false);
     try {
@@ -367,15 +376,10 @@ export function LeadDrawer({
                       <button
                         key={outcome}
                         type="button"
-                        onClick={() =>
-                          patchLead({
-                            call_outcome: outcome,
-                            status:
-                              outcome === 'interested' && lead.status === 'new'
-                                ? 'follow_up'
-                                : lead.status,
-                          })
-                        }
+                        onClick={() => {
+                          if (active) return;
+                          void patchLead({ call_outcome: outcome });
+                        }}
                         className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
                           active
                             ? `${OUTCOME_META[outcome].badge} ring-2 ring-[#103492]/25`
@@ -416,8 +420,8 @@ export function LeadDrawer({
                   <button
                     type="button"
                     onClick={handleSaveReminder}
-                    disabled={savingFollowUp}
-                    className="rounded-xl bg-[#103492] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0b266d] disabled:opacity-50"
+                    disabled={savingFollowUp || !isFollowUpDirty}
+                    className="rounded-xl bg-[#103492] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0b266d] disabled:opacity-45"
                   >
                     {savingFollowUp ? 'Saving...' : 'Save'}
                   </button>
@@ -450,8 +454,8 @@ export function LeadDrawer({
                 <button
                   type="button"
                   onClick={handleSavePinnedNotes}
-                  disabled={savingPinned}
-                  className="mt-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                  disabled={savingPinned || !isNotesDirty}
+                  className="mt-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-45"
                 >
                   {savingPinned ? 'Saving...' : 'Save Notes'}
                 </button>

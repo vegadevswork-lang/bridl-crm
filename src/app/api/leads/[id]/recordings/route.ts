@@ -97,16 +97,19 @@ export async function POST(
     .single();
   if (!lead) return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
 
-  // Ensure bucket exists on first upload
-  const { data: buckets } = await supabase.storage.listBuckets();
-  if (!buckets?.some((b) => b.name === STORAGE_BUCKET)) {
-    await supabase.storage.createBucket(STORAGE_BUCKET, { public: true });
-  }
-
   const storagePath = `${id}/${storedName}`;
-  const { error: uploadErr } = await supabase.storage
+  let { error: uploadErr } = await supabase.storage
     .from(STORAGE_BUCKET)
     .upload(storagePath, buffer, { contentType: mimeType, upsert: false });
+
+  // Only create bucket on-demand if missing (avoids listing buckets on every upload)
+  if (uploadErr && uploadErr.message.toLowerCase().includes('bucket')) {
+    await supabase.storage.createBucket(STORAGE_BUCKET, { public: true });
+    const retry = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .upload(storagePath, buffer, { contentType: mimeType, upsert: false });
+    uploadErr = retry.error;
+  }
 
   if (uploadErr) {
     return NextResponse.json({ error: uploadErr.message }, { status: 500 });

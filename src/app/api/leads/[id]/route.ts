@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin, isSupabaseAdminConfigured } from '@/lib/supabase';
-import { deriveLeadStatus, requireCrmUser } from '@/lib/lead-utils';
+import {
+  deriveLeadStatus,
+  isValidIsoOrNull,
+  isValidOutcome,
+  requireCrmUser,
+  sameTimestamp,
+} from '@/lib/lead-utils';
 import {
   createLocalActivity,
   readLocalDb,
@@ -89,19 +95,32 @@ export async function PATCH(
     property_label?: string;
   };
 
+  if (body.call_outcome !== undefined && !isValidOutcome(body.call_outcome)) {
+    return NextResponse.json({ error: 'Invalid call_outcome' }, { status: 400 });
+  }
+  if (body.follow_up_at !== undefined && !isValidIsoOrNull(body.follow_up_at)) {
+    return NextResponse.json({ error: 'Invalid follow_up_at timestamp' }, { status: 400 });
+  }
+  if (body.appointment_at !== undefined && !isValidIsoOrNull(body.appointment_at)) {
+    return NextResponse.json({ error: 'Invalid appointment_at timestamp' }, { status: 400 });
+  }
+  if (body.notes !== undefined && (typeof body.notes !== 'string' || body.notes.length > 5000)) {
+    return NextResponse.json({ error: 'Notes must be under 5000 characters' }, { status: 400 });
+  }
+
   if (!useSupabase) {
     const db = readLocalDb();
     const lead = db.leads.find((l) => l.id === id);
     if (!lead) return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
-    const updated = updateLocalLeadFields(db, lead, body);
-    writeLocalDb(db);
-    return NextResponse.json({ lead: updated });
+    const { lead: updated, changed } = updateLocalLeadFields(db, lead, body);
+    if (changed) writeLocalDb(db);
+    return NextResponse.json({ lead: updated, unchanged: !changed });
   }
 
   const supabase = getSupabaseAdmin();
   const { data: existing } = await supabase
     .from('leads')
-    .select('status, call_outcome, follow_up_at, appointment_at')
+    .select('*')
     .eq('id', id)
     .single();
 
@@ -114,11 +133,28 @@ export async function PATCH(
     body.follow_up_at !== undefined ? body.follow_up_at : existing.follow_up_at;
   const nextAppointment =
     body.appointment_at !== undefined ? body.appointment_at : existing.appointment_at;
+  const nextNotes = body.notes !== undefined ? body.notes : existing.notes;
+  const nextProperty =
+    body.property_label !== undefined ? body.property_label : existing.property_label;
+
   const derivedStatus = deriveLeadStatus({
     call_outcome: nextOutcome,
     follow_up_at: nextFollowUp,
     appointment_at: nextAppointment,
   });
+
+  const hasChanges =
+    nextOutcome !== existing.call_outcome ||
+    !sameTimestamp(nextFollowUp, existing.follow_up_at) ||
+    !sameTimestamp(nextAppointment, existing.appointment_at) ||
+    nextNotes !== existing.notes ||
+    nextProperty !== existing.property_label ||
+    derivedStatus !== existing.status;
+
+  // Short-circuit: zero DB writes when nothing actually changed
+  if (!hasChanges) {
+    return NextResponse.json({ lead: existing, unchanged: true });
+  }
 
   const updates: Record<string, unknown> = {
     status: derivedStatus,

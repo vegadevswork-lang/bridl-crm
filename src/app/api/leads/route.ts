@@ -12,6 +12,7 @@ import {
   requireCrmUser,
 } from '@/lib/lead-utils';
 import { createLocalActivity, readLocalDb, writeLocalDb } from '@/lib/local-store';
+import { checkRateLimit } from '@/lib/rate-limit';
 import type { LeadPriority, LeadRecord, WebsiteLeadPayload } from '@/types/lead';
 
 export async function OPTIONS(req: Request) {
@@ -89,6 +90,21 @@ export async function POST(req: Request) {
   }
   if (useSupabase && hasAuth && !(await requireCrmUser(req))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: cors });
+  }
+
+  if (!hasAuth) {
+    const ip =
+      req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+    const rl = checkRateLimit(`ingest:${ip}`, 15, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'Too many requests. Please try again shortly.' },
+        {
+          status: 429,
+          headers: { ...cors, 'Retry-After': String(rl.retryAfterSec) },
+        },
+      );
+    }
   }
 
   let body: WebsiteLeadPayload;

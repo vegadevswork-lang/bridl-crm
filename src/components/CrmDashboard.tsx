@@ -126,6 +126,15 @@ export function CrmDashboard() {
     patch: { status?: LeadStatus; call_outcome?: CallOutcome },
   ) => {
     if (!localMode && !session?.access_token) return;
+    const current = leads.find((l) => l.id === leadId);
+    if (
+      current &&
+      patch.call_outcome !== undefined &&
+      patch.call_outcome === current.call_outcome &&
+      patch.status === undefined
+    ) {
+      return;
+    }
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
 

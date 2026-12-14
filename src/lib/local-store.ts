@@ -8,7 +8,7 @@ import type {
   LeadRecord,
   LeadStatus,
 } from '@/types/lead';
-import { deriveLeadStatus } from './lead-utils';
+import { deriveLeadStatus, sameTimestamp } from './lead-utils';
 
 interface LocalDb {
   leads: LeadRecord[];
@@ -273,19 +273,41 @@ export function updateLocalLeadFields(
     notes?: string;
     property_label?: string;
   },
-): LeadRecord {
+): { lead: LeadRecord; changed: boolean } {
   const prevStatus = lead.status;
-  if (patch.call_outcome !== undefined) lead.call_outcome = patch.call_outcome;
-  if (patch.follow_up_at !== undefined) lead.follow_up_at = patch.follow_up_at;
-  if (patch.appointment_at !== undefined) lead.appointment_at = patch.appointment_at;
-  if (patch.notes !== undefined) lead.notes = patch.notes;
-  if (patch.property_label !== undefined) lead.property_label = patch.property_label;
+  const nextOutcome = patch.call_outcome ?? lead.call_outcome;
+  const nextFollowUp =
+    patch.follow_up_at !== undefined ? patch.follow_up_at : lead.follow_up_at;
+  const nextAppt =
+    patch.appointment_at !== undefined ? patch.appointment_at : lead.appointment_at;
+  const nextNotes = patch.notes !== undefined ? patch.notes : lead.notes;
+  const nextProp =
+    patch.property_label !== undefined ? patch.property_label : lead.property_label;
 
-  lead.status = deriveLeadStatus({
-    call_outcome: lead.call_outcome,
-    follow_up_at: lead.follow_up_at,
-    appointment_at: lead.appointment_at,
+  const derivedStatus = deriveLeadStatus({
+    call_outcome: nextOutcome,
+    follow_up_at: nextFollowUp,
+    appointment_at: nextAppt,
   });
+
+  const changed =
+    nextOutcome !== lead.call_outcome ||
+    !sameTimestamp(nextFollowUp, lead.follow_up_at) ||
+    !sameTimestamp(nextAppt, lead.appointment_at) ||
+    nextNotes !== lead.notes ||
+    nextProp !== lead.property_label ||
+    derivedStatus !== lead.status;
+
+  if (!changed) {
+    return { lead, changed: false };
+  }
+
+  lead.call_outcome = nextOutcome;
+  lead.follow_up_at = nextFollowUp;
+  lead.appointment_at = nextAppt;
+  lead.notes = nextNotes;
+  lead.property_label = nextProp;
+  lead.status = derivedStatus;
   lead.updated_at = new Date().toISOString();
 
   if (lead.status !== prevStatus) {
@@ -297,5 +319,5 @@ export function updateLocalLeadFields(
       { from: prevStatus, to: lead.status, by: 'auto' },
     );
   }
-  return lead;
+  return { lead, changed: true };
 }
