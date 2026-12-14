@@ -1,0 +1,139 @@
+import type {
+  CallOutcome,
+  LeadPriority,
+  LeadSource,
+  LeadStatus,
+  WebsiteLeadPayload,
+} from '@/types/lead';
+import { getSupabaseAdmin } from './supabase';
+
+export function deriveLeadStatus(fields: {
+  call_outcome: CallOutcome;
+  follow_up_at: string | null;
+  appointment_at: string | null;
+}): LeadStatus {
+  if (fields.call_outcome === 'deal_won') return 'closed';
+  if (fields.appointment_at) return 'appointment';
+  if (fields.follow_up_at || fields.call_outcome !== 'not_contacted') {
+    return 'follow_up';
+  }
+  return 'new';
+}
+
+const BUDGET_LABELS: Record<string, string> = {
+  'under-1.3': 'Under ₹1.3 Cr',
+  '1.3-3': '₹1.3 Cr – ₹3 Cr',
+  '3-6': '₹3 Cr – ₹6 Cr',
+  '6-plus': '₹6 Cr+',
+};
+
+export function normalizeSource(formType?: string): LeadSource {
+  if (formType === 'project_enquiry') return 'project_enquiry';
+  if (formType === 'consultation') return 'consultation';
+  if (formType === 'manual') return 'manual';
+  return 'callback';
+}
+
+export function buildPropertyLabel(source: LeadSource, p: WebsiteLeadPayload): string {
+  if (p.projectName?.trim()) return p.projectName.trim();
+  if (p.projectId?.trim()) return p.projectId.trim();
+  if (source === 'consultation') {
+    const parts = [p.location, p.bhk ? `(${p.bhk})` : undefined].filter(Boolean);
+    return parts.join(' ') || p.propertyType || 'Hyderabad Consultation';
+  }
+  if (p.message?.trim()) {
+    return p.message.trim().slice(0, 40);
+  }
+  return 'Hyderabad Advisory';
+}
+
+export function normalizePhone(rawPhone: string, countryCode?: string): {
+  display: string;
+  normalized: string;
+} {
+  const cleaned = rawPhone.trim();
+  const hasPlus = cleaned.startsWith('+');
+  const digits = cleaned.replace(/\D/g, '');
+
+  if (hasPlus) {
+    return { display: cleaned, normalized: digits };
+  }
+
+  const ccDigits = (countryCode || '+91').replace(/\D/g, '') || '91';
+  if (digits.length === 10) {
+    return {
+      display: `+${ccDigits} ${digits}`,
+      normalized: `${ccDigits}${digits}`,
+    };
+  }
+  return {
+    display: countryCode ? `${countryCode} ${cleaned}` : cleaned,
+    normalized: digits,
+  };
+}
+
+export function buildLeadSummary(source: LeadSource, p: WebsiteLeadPayload): string {
+  if (source === 'project_enquiry') {
+    const parts = [p.projectName || p.projectId, p.location].filter(Boolean);
+    return parts.join(' · ') || 'Project Enquiry';
+  }
+  if (source === 'consultation') {
+    const budget = p.budgetRange ? BUDGET_LABELS[p.budgetRange] ?? p.budgetRange : undefined;
+    const parts = [p.propertyType, p.bhk, budget, p.location].filter(Boolean);
+    return parts.join(' · ') || '1-on-1 Consultation';
+  }
+  if (p.message?.trim()) {
+    return `Chatbot: ${p.message.trim().slice(0, 100)}`;
+  }
+  return 'Chatbot callback request';
+}
+
+export function computeLeadPriority(source: LeadSource, p: WebsiteLeadPayload): LeadPriority {
+  if (source === 'project_enquiry') return 'hot';
+  if (source === 'consultation') {
+    if (p.budgetRange === '3-6' || p.budgetRange === '6-plus') return 'hot';
+    return 'warm';
+  }
+  const msg = (p.message || '').toLowerCase();
+  if (msg.includes('bhk') || msg.includes('kokapet') || msg.includes('tellapur') || msg.includes('kondapur')) {
+    return 'warm';
+  }
+  return 'normal';
+}
+
+const PRIORITY_RANK: Record<LeadPriority, number> = { normal: 1, warm: 2, hot: 3 };
+
+export function higherPriority(a: LeadPriority, b: LeadPriority): LeadPriority {
+  return PRIORITY_RANK[a] >= PRIORITY_RANK[b] ? a : b;
+}
+
+export function buildCorsHeaders(origin: string | null): Record<string, string> {
+  const allowed = (process.env.ALLOWED_ORIGINS || '*')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const allowOrigin =
+    allowed.includes('*')
+      ? '*'
+      : origin && allowed.includes(origin)
+        ? origin
+        : allowed[0] || '*';
+
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Site-Key',
+  };
+}
+
+export async function requireCrmUser(req: Request) {
+  const auth = req.headers.get('authorization') || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!token) return null;
+
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase.auth.getUser(token);
+  if (error || !data.user) return null;
+  return data.user;
+}
