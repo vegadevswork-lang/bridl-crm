@@ -61,6 +61,7 @@ export function LeadDrawer({
   const [recordings, setRecordings] = useState<LeadRecording[]>([]);
 
   const [pinnedNotes, setPinnedNotes] = useState('');
+  const [savingOutcome, setSavingOutcome] = useState<CallOutcome | null>(null);
   const [savingPinned, setSavingPinned] = useState(false);
   const [pinnedSaved, setPinnedSaved] = useState(false);
 
@@ -372,21 +373,33 @@ export function LeadDrawer({
                 <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {QUICK_OUTCOMES.map((outcome) => {
                     const active = lead.call_outcome === outcome;
+                    const isSavingThis = savingOutcome === outcome;
                     return (
                       <button
                         key={outcome}
                         type="button"
-                        onClick={() => {
-                          if (active) return;
-                          void patchLead({ call_outcome: outcome });
+                        disabled={savingOutcome !== null}
+                        onClick={async () => {
+                          if (active || savingOutcome !== null) return;
+                          setSavingOutcome(outcome);
+                          const updated = await patchLead({ call_outcome: outcome });
+                          setSavingOutcome(null);
+                          if (updated) {
+                            showToast(`Updated to ${OUTCOME_META[outcome].label}`);
+                          } else {
+                            showToast('Could not save call outcome');
+                          }
                         }}
-                        className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                          active
+                        className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-60 ${
+                          active || isSavingThis
                             ? `${OUTCOME_META[outcome].badge} ring-2 ring-[#103492]/25`
                             : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                         }`}
                       >
-                        {OUTCOME_META[outcome].label}
+                        {isSavingThis && (
+                          <span className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                        )}
+                        <span>{isSavingThis ? 'Saving...' : OUTCOME_META[outcome].label}</span>
                       </button>
                     );
                   })}

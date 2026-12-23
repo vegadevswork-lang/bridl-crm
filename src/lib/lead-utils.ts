@@ -75,28 +75,134 @@ export function buildPropertyLabel(source: LeadSource, p: WebsiteLeadPayload): s
   return 'Hyderabad Advisory';
 }
 
+const DISPOSABLE_EMAIL_DOMAINS = new Set([
+  'mailinator.com',
+  'tempmail.com',
+  'temp-mail.org',
+  '10minutemail.com',
+  'guerrillamail.com',
+  'yopmail.com',
+  'trashmail.com',
+  'sharklasers.com',
+  'throwawaymail.com',
+  'fakeinbox.com',
+  'dispostable.com',
+  'getnada.com',
+  'maildrop.cc',
+  'example.com',
+  'test.com',
+]);
+
+const FAKE_PHONE_SEQUENCES = new Set([
+  '0123456789',
+  '1234567890',
+  '9876543210',
+  '0987654321',
+  '6789012345',
+  '5432109876',
+]);
+
+const COUNTRY_DIGIT_LENGTHS: Record<string, number> = {
+  '91': 10,
+  '1': 10,
+  '44': 10,
+  '971': 9,
+  '65': 8,
+};
+
+export function validateEmail(rawEmail?: string | null): { valid: boolean; email: string | null; error?: string } {
+  const email = (rawEmail || '').trim().toLowerCase();
+  if (!email) return { valid: true, email: null };
+  if (email.length > 120 || !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email)) {
+    return { valid: false, email: null, error: 'Please enter a valid email address.' };
+  }
+  const domain = email.split('@')[1] || '';
+  if (DISPOSABLE_EMAIL_DOMAINS.has(domain)) {
+    return { valid: false, email: null, error: 'Disposable email addresses are not accepted.' };
+  }
+  return { valid: true, email };
+}
+
 export function normalizePhone(rawPhone: string, countryCode?: string): {
   display: string;
   normalized: string;
+  valid: boolean;
+  error?: string;
 } {
   const cleaned = rawPhone.trim();
   const hasPlus = cleaned.startsWith('+');
-  const digits = cleaned.replace(/\D/g, '');
+  let digits = cleaned.replace(/\D/g, '');
+  let ccDigits = (countryCode || '+91').replace(/\D/g, '') || '91';
 
   if (hasPlus) {
-    return { display: cleaned, normalized: digits };
+    if (digits.startsWith('91') && digits.length >= 12) {
+      ccDigits = '91';
+      digits = digits.slice(2);
+    } else if (digits.startsWith('971') && digits.length >= 12) {
+      ccDigits = '971';
+      digits = digits.slice(3);
+    } else if (digits.startsWith('44') && digits.length >= 12) {
+      ccDigits = '44';
+      digits = digits.slice(2);
+    } else if (digits.startsWith('65') && digits.length >= 10) {
+      ccDigits = '65';
+      digits = digits.slice(2);
+    } else if (digits.startsWith('1') && digits.length === 11) {
+      ccDigits = '1';
+      digits = digits.slice(1);
+    } else {
+      const validE164 = digits.length >= 8 && digits.length <= 15 && !/^(\d)\1+$/.test(digits);
+      return {
+        display: cleaned,
+        normalized: digits,
+        valid: validE164,
+        error: validE164 ? undefined : 'Please enter a valid international phone number (8–15 digits).',
+      };
+    }
+  } else if (ccDigits === '91') {
+    if (digits.length === 11 && digits.startsWith('0')) {
+      digits = digits.slice(1);
+    } else if (digits.length === 12 && digits.startsWith('91')) {
+      digits = digits.slice(2);
+    }
   }
 
-  const ccDigits = (countryCode || '+91').replace(/\D/g, '') || '91';
-  if (digits.length === 10) {
+  if (ccDigits === '91') {
+    if (!/^[6-9]\d{9}$/.test(digits)) {
+      return {
+        display: `+91 ${digits}`,
+        normalized: `91${digits}`,
+        valid: false,
+        error: 'Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.',
+      };
+    }
+  } else {
+    const expectedLen = COUNTRY_DIGIT_LENGTHS[ccDigits];
+    if ((expectedLen && digits.length !== expectedLen) || digits.length < 7 || digits.length > 15) {
+      return {
+        display: `+${ccDigits} ${digits}`,
+        normalized: `${ccDigits}${digits}`,
+        valid: false,
+        error: expectedLen
+          ? `Please enter a valid ${expectedLen}-digit phone number for +${ccDigits}.`
+          : 'Please enter a valid phone number.',
+      };
+    }
+  }
+
+  if (/^(\d)\1+$/.test(digits) || FAKE_PHONE_SEQUENCES.has(digits)) {
     return {
       display: `+${ccDigits} ${digits}`,
       normalized: `${ccDigits}${digits}`,
+      valid: false,
+      error: 'Please enter a genuine mobile number.',
     };
   }
+
   return {
-    display: countryCode ? `${countryCode} ${cleaned}` : cleaned,
-    normalized: digits,
+    display: `+${ccDigits} ${digits}`,
+    normalized: `${ccDigits}${digits}`,
+    valid: true,
   };
 }
 

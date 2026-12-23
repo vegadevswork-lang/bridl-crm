@@ -59,6 +59,7 @@ export interface WebsiteLeadPayload {
   email?: string;
   consent: boolean;
   company_website?: string;
+  formLoadedAt?: number;
   projectId?: string;
   projectName?: string;
   location?: string;

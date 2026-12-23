@@ -92,6 +92,46 @@ export const REAL_PROPERTIES = [
     specs: '2 & 3 BHK · 1,314 - 1,863 sq. ft.',
     rera: 'P02400004756',
   },
+  {
+    id: 'candeur-arbora',
+    name: 'Candeur Arbora',
+    locality: 'Kukatpally',
+    builder: 'Candeur Developers',
+    specs: '3 BHK · 1,565 - 2,205 sq. ft.',
+    rera: 'On Request',
+  },
+  {
+    id: 'alekhya-rise',
+    name: 'Alekhya Rise',
+    locality: 'Narsingi',
+    builder: 'Alekhya Homes',
+    specs: '3 & 4 BHK · 3,565 - 6,165 sq. ft.',
+    rera: 'P02400004409',
+  },
+  {
+    id: 'myscape-palma',
+    name: 'Myscape Palma',
+    locality: 'Puppalaguda',
+    builder: 'Myscape',
+    specs: '3 BHK · 1,930 - 2,600 sq. ft.',
+    rera: 'P02400010344',
+  },
+  {
+    id: 'sumadhura-palais-royale',
+    name: 'Sumadhura Palais Royale',
+    locality: 'Puppalaguda',
+    builder: 'Sumadhura Group',
+    specs: '4 BHK · 3,800 - 6,610 sq. ft.',
+    rera: 'P02400008107',
+  },
+  {
+    id: 'the-roots-by-ramky',
+    name: 'The Roots by Ramky',
+    locality: 'Shankarpally',
+    builder: 'Ramky Estates',
+    specs: '4 BHK Villas · 275 & 336 sq. yd.',
+    rera: 'P02400011108',
+  },
 ];
 
 export function formatShortDateTime(iso: string | null): string {

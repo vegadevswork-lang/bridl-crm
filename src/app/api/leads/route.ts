@@ -10,6 +10,7 @@ import {
   normalizePhone,
   normalizeSource,
   requireCrmUser,
+  validateEmail,
 } from '@/lib/lead-utils';
 import { createLocalActivity, readLocalDb, writeLocalDb } from '@/lib/local-store';
 import { checkRateLimit } from '@/lib/rate-limit';
@@ -82,11 +83,15 @@ export async function POST(req: Request) {
   const useSupabase = isSupabaseAdminConfigured();
 
   // Allow either X-Site-Key (website) OR authenticated CRM user (manual "+ Add Lead")
-  const expectedKey = process.env.CRM_SITE_KEY;
-  const siteKey = req.headers.get('x-site-key');
+  const expectedKey = process.env.CRM_SITE_KEY || '';
+  const siteKey = req.headers.get('x-site-key') || '';
   const hasAuth = Boolean(req.headers.get('authorization'));
-  if (useSupabase && !hasAuth && expectedKey && siteKey !== expectedKey) {
-    return NextResponse.json({ error: 'Invalid site key' }, { status: 401, headers: cors });
+  if (useSupabase && !hasAuth && expectedKey) {
+    const a = Buffer.from(siteKey);
+    const b = Buffer.from(expectedKey);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return NextResponse.json({ error: 'Invalid site key' }, { status: 401, headers: cors });
+    }
   }
   if (useSupabase && hasAuth && !(await requireCrmUser(req))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: cors });
@@ -118,7 +123,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ accepted: true }, { status: 202, headers: cors });
   }
 
-  if (!body.name?.trim() || !body.phone?.trim()) {
+  // Silent bot speed-check: reject automated submissions sent < 1.2s after form mount
+  if (
+    body.formType !== 'manual' &&
+    typeof body.formLoadedAt === 'number' &&
+    Date.now() - body.formLoadedAt < 1200
+  ) {
+    return NextResponse.json({ accepted: true }, { status: 202, headers: cors });
+  }
+
+  const trimmedName = (body.name || '').trim();
+  if (trimmedName.length < 2 || trimmedName.length > 80 || !/[a-zA-Z]{2,}/.test(trimmedName)) {
+    return NextResponse.json({ error: 'Please enter a valid name (2–80 characters).' }, { status: 400, headers: cors });
+  }
+
+  if (!body.phone?.trim()) {
     return NextResponse.json({ error: 'Name and phone are required' }, { status: 400, headers: cors });
   }
 
@@ -127,13 +146,34 @@ export async function POST(req: Request) {
   }
 
   const source = normalizeSource(body.formType);
-  const { display: phoneDisplay, normalized: phoneNormalized } = normalizePhone(
-    body.phone,
-    body.countryCode,
-  );
+  const {
+    display: phoneDisplay,
+    normalized: phoneNormalized,
+    valid: phoneValid,
+    error: phoneError,
+  } = normalizePhone(body.phone, body.countryCode);
 
-  if (phoneNormalized.length < 7) {
-    return NextResponse.json({ error: 'Invalid phone number' }, { status: 400, headers: cors });
+  if (!phoneValid) {
+    return NextResponse.json({ error: phoneError || 'Invalid phone number' }, { status: 400, headers: cors });
+  }
+
+  const emailCheck = validateEmail(body.email);
+  if (!emailCheck.valid) {
+    return NextResponse.json({ error: emailCheck.error || 'Invalid email address' }, { status: 400, headers: cors });
+  }
+
+  // Per-phone burst throttle (blocks bot IP rotation targeting one number)
+  if (!hasAuth) {
+    const phoneRl = checkRateLimit(`phone:${phoneNormalized}`, 3, 10 * 60_000);
+    if (!phoneRl.allowed) {
+      return NextResponse.json(
+        { error: 'We already received your enquiry. Our team will reach out shortly.' },
+        {
+          status: 429,
+          headers: { ...cors, 'Retry-After': String(phoneRl.retryAfterSec) },
+        },
+      );
+    }
   }
 
   const propertyLabel = buildPropertyLabel(source, body);

@@ -5,7 +5,9 @@ import type { Session } from '@supabase/supabase-js';
 import {
   Building2,
   CalendarDays,
+  Check,
   LayoutDashboard,
+  Loader2,
   LogOut,
   MessageSquare,
   Phone,
@@ -16,6 +18,7 @@ import {
   Users,
 } from 'lucide-react';
 import { getSupabaseBrowser, isSupabaseConfigured } from '@/lib/supabase';
+import { deriveLeadStatus } from '@/lib/lead-utils';
 import {
   formatShortDateTime,
   getInitials,
@@ -63,6 +66,9 @@ export function CrmDashboard() {
   const [search, setSearch] = useState('');
   const [selectedLead, setSelectedLead] = useState<LeadRecord | null>(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [savingRows, setSavingRows] = useState<Record<string, boolean>>({});
+  const [savedRows, setSavedRows] = useState<Record<string, boolean>>({});
+  const [rowError, setRowError] = useState('');
 
   useEffect(() => {
     if (!isSupabaseConfigured()) {
@@ -127,25 +133,67 @@ export function CrmDashboard() {
   ) => {
     if (!localMode && !session?.access_token) return;
     const current = leads.find((l) => l.id === leadId);
+    if (!current) return;
     if (
-      current &&
       patch.call_outcome !== undefined &&
       patch.call_outcome === current.call_outcome &&
       patch.status === undefined
     ) {
       return;
     }
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
 
-    const res = await fetch(`/api/leads/${leadId}`, {
-      method: 'PATCH',
-      headers,
-      body: JSON.stringify(patch),
-    });
-    if (res.ok) {
+    // Optimistic update so the UI reflects the change immediately
+    const optimisticOutcome = patch.call_outcome ?? current.call_outcome;
+    const optimisticStatus =
+      patch.status ??
+      deriveLeadStatus({
+        call_outcome: optimisticOutcome,
+        follow_up_at: current.follow_up_at,
+        appointment_at: current.appointment_at,
+      });
+
+    setRowError('');
+    setSavingRows((prev) => ({ ...prev, [leadId]: true }));
+    setLeads((prev) =>
+      prev.map((l) =>
+        l.id === leadId
+          ? { ...l, ...patch, call_outcome: optimisticOutcome, status: optimisticStatus }
+          : l,
+      ),
+    );
+
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+
+      const res = await fetch(`/api/leads/${leadId}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) {
+        throw new Error('Failed to save');
+      }
       const data = await res.json();
       setLeads((prev) => prev.map((l) => (l.id === leadId ? data.lead : l)));
+      setSavedRows((prev) => ({ ...prev, [leadId]: true }));
+      setTimeout(() => {
+        setSavedRows((prev) => {
+          const next = { ...prev };
+          delete next[leadId];
+          return next;
+        });
+      }, 1500);
+    } catch {
+      // Roll back on failure and alert the salesperson
+      setLeads((prev) => prev.map((l) => (l.id === leadId ? current : l)));
+      setRowError('Could not save call outcome. Please try again.');
+    } finally {
+      setSavingRows((prev) => {
+        const next = { ...prev };
+        delete next[leadId];
+        return next;
+      });
     }
   };
 
@@ -254,9 +302,11 @@ export function CrmDashboard() {
       {/* Left Sidebar (Bridl360 Cobalt Slate) */}
       <aside className="hidden w-60 shrink-0 flex-col bg-[#0b225e] text-white md:flex">
         <div className="flex items-center gap-2.5 border-b border-white/10 px-5 py-4">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-xs font-extrabold text-[#103492]">
-            B360
-          </div>
+          <img
+            src="/logo-white.png"
+            alt="Bridl360"
+            className="h-9 w-8 object-contain"
+          />
           <div>
             <div className="text-sm font-bold tracking-tight">Bridl360</div>
             <div className="text-[11px] text-blue-200">Hyderabad CRM</div>
@@ -415,6 +465,22 @@ export function CrmDashboard() {
                 </div>
               </div>
 
+              {rowError && (
+                <div
+                  role="alert"
+                  className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-700"
+                >
+                  <span>{rowError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setRowError('')}
+                    className="ml-3 text-rose-500 hover:text-rose-700"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
+
               {/* Filter Bar */}
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
                 {section === 'leads' ? (
@@ -521,22 +587,37 @@ export function CrmDashboard() {
                                 className="px-4 py-3.5"
                                 onClick={(e) => e.stopPropagation()}
                               >
-                                <select
-                                  value={lead.call_outcome}
-                                  onChange={(e) =>
-                                    patchLeadRow(lead.id, {
-                                      call_outcome: e.target.value as CallOutcome,
-                                    })
-                                  }
-                                  className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${OUTCOME_META[lead.call_outcome].badge}`}
-                                >
-                                  <option value="not_contacted">Not Contacted</option>
-                                  <option value="interested">Interested</option>
-                                  <option value="not_picked">Not Picked</option>
-                                  <option value="call_later">Call Later</option>
-                                  <option value="not_interested">Not Interested</option>
-                                  <option value="deal_won">Deal Won</option>
-                                </select>
+                                <div className="inline-flex items-center gap-1.5">
+                                  <select
+                                    value={lead.call_outcome}
+                                    disabled={Boolean(savingRows[lead.id])}
+                                    onChange={(e) =>
+                                      patchLeadRow(lead.id, {
+                                        call_outcome: e.target.value as CallOutcome,
+                                      })
+                                    }
+                                    className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-semibold transition disabled:opacity-60 ${OUTCOME_META[lead.call_outcome].badge}`}
+                                  >
+                                    <option value="not_contacted">Not Contacted</option>
+                                    <option value="interested">Interested</option>
+                                    <option value="not_picked">Not Picked</option>
+                                    <option value="call_later">Call Later</option>
+                                    <option value="not_interested">Not Interested</option>
+                                    <option value="deal_won">Deal Won</option>
+                                  </select>
+                                  {savingRows[lead.id] && (
+                                    <Loader2
+                                      className="h-3.5 w-3.5 animate-spin text-[#103492]"
+                                      aria-label="Saving"
+                                    />
+                                  )}
+                                  {!savingRows[lead.id] && savedRows[lead.id] && (
+                                    <Check
+                                      className="h-3.5 w-3.5 text-emerald-600"
+                                      aria-label="Saved"
+                                    />
+                                  )}
+                                </div>
                               </td>
 
                               {/* 5. Next Follow-up */}
