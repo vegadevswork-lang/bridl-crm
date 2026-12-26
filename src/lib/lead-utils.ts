@@ -73,8 +73,8 @@ export function buildPropertyLabel(source: LeadSource, p: WebsiteLeadPayload): s
     return parts.join(' ') || p.propertyType || 'Hyderabad Consultation';
   }
   if (source === 'instagram' || source === 'whatsapp' || p.location?.trim()) {
-    const parts = [p.location?.trim(), budget].filter(Boolean);
-    if (parts.length > 0) return parts.join(' · ');
+    if (p.location?.trim()) return p.location.trim();
+    if (budget) return budget;
   }
   if (p.message?.trim()) {
     return p.message.trim().slice(0, 40);

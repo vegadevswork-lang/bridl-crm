@@ -212,8 +212,18 @@ export function CrmDashboard() {
       if (section === 'leads' && statusFilter !== 'all' && l.status !== statusFilter) {
         return false;
       }
-      if (sourceFilter !== 'all' && l.source !== sourceFilter) return false;
-      if (priorityFilter !== 'all' && l.priority !== priorityFilter) return false;
+      const temp = (l.details?.leadTemp as string | undefined)?.toLowerCase() || '';
+      const hasSocialTemp = ['hot', 'warm', 'cold'].includes(temp);
+      const effectiveSource: LeadSource =
+        l.source === 'callback' && hasSocialTemp ? 'instagram' : l.source;
+
+      if (sourceFilter !== 'all' && effectiveSource !== sourceFilter) return false;
+      if (priorityFilter !== 'all') {
+        const isSocial = effectiveSource === 'instagram' || effectiveSource === 'whatsapp';
+        if (!isSocial || !hasSocialTemp) return false;
+        const mapped = temp === 'hot' ? 'hot' : temp === 'warm' ? 'warm' : 'normal';
+        if (mapped !== priorityFilter) return false;
+      }
       if (q) {
         const hay = `${l.name} ${l.phone} ${l.property_label} ${l.summary}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -568,6 +578,37 @@ export function CrmDashboard() {
                           const waUrl = `https://wa.me/${lead.phone_normalized}?text=${encodeURIComponent(
                             `Hi ${lead.name}, this is Bridl360 Hyderabad regarding ${lead.property_label}.`,
                           )}`;
+                          const rawTemp =
+                            typeof lead.details?.leadTemp === 'string'
+                              ? lead.details.leadTemp.toLowerCase()
+                              : '';
+                          const isSocialLead =
+                            lead.source === 'instagram' ||
+                            lead.source === 'whatsapp' ||
+                            (lead.source === 'callback' &&
+                              ['hot', 'warm', 'cold'].includes(rawTemp));
+                          const displaySource =
+                            lead.source === 'whatsapp'
+                              ? 'WhatsApp'
+                              : lead.source === 'instagram' || isSocialLead
+                                ? 'Instagram'
+                                : SOURCE_META[lead.source] || lead.source;
+                          const detailLocation =
+                            typeof lead.details?.location === 'string'
+                              ? lead.details.location.trim()
+                              : '';
+                          const detailAction =
+                            typeof lead.details?.message === 'string'
+                              ? lead.details.message.trim()
+                              : '';
+                          const propertyTop = isSocialLead
+                            ? detailLocation || lead.property_label
+                            : lead.property_label;
+                          const propertyBottom = isSocialLead
+                            ? detailAction || (lead.summary !== propertyTop ? lead.summary : '')
+                            : lead.summary && lead.summary !== propertyTop
+                              ? lead.summary
+                              : '';
                           return (
                             <tr
                               key={lead.id}
@@ -585,16 +626,25 @@ export function CrmDashboard() {
                                       <span className="font-semibold text-slate-900">
                                         {lead.name}
                                       </span>
-                                      <span
-                                        className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-bold leading-none ${
-                                          (PRIORITY_META[lead.priority] || PRIORITY_META.warm).badge
-                                        }`}
-                                      >
-                                        {(PRIORITY_META[lead.priority] || PRIORITY_META.warm).label}
-                                      </span>
+                                      {isSocialLead &&
+                                        ['hot', 'warm', 'cold'].includes(rawTemp) && (() => {
+                                          const key: LeadPriority =
+                                            rawTemp === 'hot'
+                                              ? 'hot'
+                                              : rawTemp === 'warm'
+                                                ? 'warm'
+                                                : 'normal';
+                                          return (
+                                            <span
+                                              className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-bold leading-none ${PRIORITY_META[key].badge}`}
+                                            >
+                                              {PRIORITY_META[key].label}
+                                            </span>
+                                          );
+                                        })()}
                                     </div>
                                     <div className="text-[11px] text-slate-400">
-                                      {SOURCE_META[lead.source] || lead.source}
+                                      {displaySource}
                                     </div>
                                   </div>
                                 </div>
@@ -608,11 +658,11 @@ export function CrmDashboard() {
                               {/* 3. Property */}
                               <td className="max-w-52 px-4 py-3.5">
                                 <div className="truncate text-xs font-semibold text-slate-800">
-                                  {lead.property_label}
+                                  {propertyTop}
                                 </div>
-                                {lead.summary && lead.summary !== lead.property_label && (
+                                {propertyBottom && (
                                   <div className="truncate text-[11px] text-slate-400">
-                                    {lead.summary}
+                                    {propertyBottom}
                                   </div>
                                 )}
                               </td>
