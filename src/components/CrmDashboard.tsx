@@ -23,11 +23,13 @@ import {
   formatShortDateTime,
   getInitials,
   OUTCOME_META,
+  PRIORITY_META,
   SOURCE_META,
   STATUS_META,
 } from '@/lib/crm-constants';
 import type {
   CallOutcome,
+  LeadPriority,
   LeadRecord,
   LeadSource,
   LeadStatus,
@@ -63,6 +65,7 @@ export function CrmDashboard() {
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | LeadStatus>('all');
   const [sourceFilter, setSourceFilter] = useState<'all' | LeadSource>('all');
+  const [priorityFilter, setPriorityFilter] = useState<'all' | LeadPriority>('all');
   const [search, setSearch] = useState('');
   const [selectedLead, setSelectedLead] = useState<LeadRecord | null>(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -210,13 +213,14 @@ export function CrmDashboard() {
         return false;
       }
       if (sourceFilter !== 'all' && l.source !== sourceFilter) return false;
+      if (priorityFilter !== 'all' && l.priority !== priorityFilter) return false;
       if (q) {
         const hay = `${l.name} ${l.phone} ${l.property_label} ${l.summary}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [leads, section, statusFilter, sourceFilter, search]);
+  }, [leads, section, statusFilter, sourceFilter, priorityFilter, search]);
 
   if (!authReady) {
     return (
@@ -506,17 +510,32 @@ export function CrmDashboard() {
                   </span>
                 )}
 
-                <select
-                  value={sourceFilter}
-                  onChange={(e) => setSourceFilter(e.target.value as 'all' | LeadSource)}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
-                >
-                  <option value="all">All Sources</option>
-                  <option value="project_enquiry">Project Enquiry</option>
-                  <option value="consultation">Consultation</option>
-                  <option value="callback">Chatbot</option>
-                  <option value="manual">Manual Entry</option>
-                </select>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={priorityFilter}
+                    onChange={(e) => setPriorityFilter(e.target.value as 'all' | LeadPriority)}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                  >
+                    <option value="all">All Temps</option>
+                    <option value="hot">Hot</option>
+                    <option value="warm">Warm</option>
+                    <option value="normal">Cold</option>
+                  </select>
+
+                  <select
+                    value={sourceFilter}
+                    onChange={(e) => setSourceFilter(e.target.value as 'all' | LeadSource)}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                  >
+                    <option value="all">All Sources</option>
+                    <option value="instagram">Instagram</option>
+                    <option value="whatsapp">WhatsApp</option>
+                    <option value="project_enquiry">Project Enquiry</option>
+                    <option value="consultation">Consultation</option>
+                    <option value="callback">Chatbot</option>
+                    <option value="manual">Manual Entry</option>
+                  </select>
+                </div>
               </div>
 
               {/* Rearranged Unified Table: Name | Phone | Property | Status | Call Outcome | Next Follow-up | Actions */}
@@ -562,11 +581,20 @@ export function CrmDashboard() {
                                     {getInitials(lead.name)}
                                   </span>
                                   <div>
-                                    <div className="font-semibold text-slate-900">
-                                      {lead.name}
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="font-semibold text-slate-900">
+                                        {lead.name}
+                                      </span>
+                                      <span
+                                        className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                                          (PRIORITY_META[lead.priority] || PRIORITY_META.warm).badge
+                                        }`}
+                                      >
+                                        {(PRIORITY_META[lead.priority] || PRIORITY_META.warm).label}
+                                      </span>
                                     </div>
                                     <div className="text-[11px] text-slate-400">
-                                      {SOURCE_META[lead.source]}
+                                      {SOURCE_META[lead.source] || lead.source}
                                     </div>
                                   </div>
                                 </div>
@@ -578,8 +606,15 @@ export function CrmDashboard() {
                               </td>
 
                               {/* 3. Property */}
-                              <td className="max-w-48 truncate px-4 py-3.5 text-xs font-medium text-slate-800">
-                                {lead.property_label}
+                              <td className="max-w-52 px-4 py-3.5">
+                                <div className="truncate text-xs font-semibold text-slate-800">
+                                  {lead.property_label}
+                                </div>
+                                {lead.summary && lead.summary !== lead.property_label && (
+                                  <div className="truncate text-[11px] text-slate-400">
+                                    {lead.summary}
+                                  </div>
+                                )}
                               </td>
 
                               {/* 4. Call Outcome */}

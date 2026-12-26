@@ -184,6 +184,7 @@ export async function POST(req: Request) {
     ...(body.projectName && { projectName: body.projectName }),
     ...(body.location && { location: body.location }),
     ...(body.budgetRange && { budgetRange: body.budgetRange }),
+    ...(body.leadTemp && { leadTemp: body.leadTemp }),
     ...(body.bhk && { bhk: body.bhk }),
     ...(body.propertyType && { propertyType: body.propertyType }),
     ...(body.message && { message: body.message }),
@@ -200,8 +201,10 @@ export async function POST(req: Request) {
       existing.name = existing.name || body.name.trim();
       existing.email = existing.email || body.email?.trim() || null;
       existing.source = source;
-      existing.property_label = propertyLabel;
-      existing.summary = summary;
+      existing.property_label =
+        propertyLabel !== 'Hyderabad Advisory' ? propertyLabel : existing.property_label;
+      existing.summary =
+        summary.length >= (existing.summary || '').length ? summary : existing.summary;
       existing.priority = higherPriority(existing.priority, priority);
       existing.details = { ...(existing.details || {}), ...details };
       existing.updated_at = now;
@@ -276,8 +279,10 @@ export async function POST(req: Request) {
         name: existing.name || body.name.trim(),
         email: existing.email || body.email?.trim() || null,
         source,
-        property_label: propertyLabel,
-        summary,
+        property_label:
+          propertyLabel !== 'Hyderabad Advisory' ? propertyLabel : existing.property_label,
+        summary:
+          summary.length >= (existing.summary || '').length ? summary : existing.summary,
         priority: nextPriority,
         details: mergedDetails,
         updated_at: new Date().toISOString(),

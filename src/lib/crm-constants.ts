@@ -1,4 +1,4 @@
-import type { CallOutcome, LeadSource, LeadStatus } from '@/types/lead';
+import type { CallOutcome, LeadPriority, LeadSource, LeadStatus } from '@/types/lead';
 
 export const STATUS_META: Record<
   LeadStatus,
@@ -56,7 +56,27 @@ export const SOURCE_META: Record<LeadSource, string> = {
   project_enquiry: 'Project Enquiry',
   consultation: 'Consultation',
   callback: 'Chatbot',
+  whatsapp: 'WhatsApp',
+  instagram: 'Instagram',
   manual: 'Manual Entry',
+};
+
+export const PRIORITY_META: Record<
+  LeadPriority,
+  { label: string; badge: string }
+> = {
+  hot: {
+    label: 'Hot',
+    badge: 'bg-rose-50 text-rose-700 border-rose-200',
+  },
+  warm: {
+    label: 'Warm',
+    badge: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  normal: {
+    label: 'Cold',
+    badge: 'bg-sky-50 text-sky-700 border-sky-200',
+  },
 };
 
 export const REAL_PROPERTIES = [

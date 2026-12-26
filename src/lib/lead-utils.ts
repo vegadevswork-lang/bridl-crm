@@ -58,6 +58,8 @@ const BUDGET_LABELS: Record<string, string> = {
 export function normalizeSource(formType?: string): LeadSource {
   if (formType === 'project_enquiry') return 'project_enquiry';
   if (formType === 'consultation') return 'consultation';
+  if (formType === 'whatsapp') return 'whatsapp';
+  if (formType === 'instagram') return 'instagram';
   if (formType === 'manual') return 'manual';
   return 'callback';
 }
@@ -65,9 +67,14 @@ export function normalizeSource(formType?: string): LeadSource {
 export function buildPropertyLabel(source: LeadSource, p: WebsiteLeadPayload): string {
   if (p.projectName?.trim()) return p.projectName.trim();
   if (p.projectId?.trim()) return p.projectId.trim();
+  const budget = p.budgetRange ? BUDGET_LABELS[p.budgetRange] ?? p.budgetRange : undefined;
   if (source === 'consultation') {
     const parts = [p.location, p.bhk ? `(${p.bhk})` : undefined].filter(Boolean);
     return parts.join(' ') || p.propertyType || 'Hyderabad Consultation';
+  }
+  if (source === 'instagram' || source === 'whatsapp' || p.location?.trim()) {
+    const parts = [p.location?.trim(), budget].filter(Boolean);
+    if (parts.length > 0) return parts.join(' · ');
   }
   if (p.message?.trim()) {
     return p.message.trim().slice(0, 40);
@@ -216,6 +223,11 @@ export function buildLeadSummary(source: LeadSource, p: WebsiteLeadPayload): str
     const parts = [p.propertyType, p.bhk, budget, p.location].filter(Boolean);
     return parts.join(' · ') || '1-on-1 Consultation';
   }
+  if (source === 'instagram' || source === 'whatsapp') {
+    const budget = p.budgetRange ? BUDGET_LABELS[p.budgetRange] ?? p.budgetRange : undefined;
+    const parts = [p.message?.trim(), budget, p.location?.trim()].filter(Boolean);
+    return parts.join(' · ') || `${source === 'instagram' ? 'Instagram' : 'WhatsApp'} enquiry`;
+  }
   if (p.message?.trim()) {
     return `Chatbot: ${p.message.trim().slice(0, 100)}`;
   }
@@ -223,12 +235,26 @@ export function buildLeadSummary(source: LeadSource, p: WebsiteLeadPayload): str
 }
 
 export function computeLeadPriority(source: LeadSource, p: WebsiteLeadPayload): LeadPriority {
+  const budgetLower = (p.budgetRange || '').toLowerCase();
+  const isUnder1Cr = budgetLower.includes('under') && budgetLower.includes('1');
+
+  const temp = (p.leadTemp || '').toLowerCase().trim();
+  if (temp === 'hot') return isUnder1Cr ? 'warm' : 'hot';
+  if (temp === 'warm') return 'warm';
+  if (temp === 'cold') return 'normal';
+
   if (source === 'project_enquiry') return 'hot';
   if (source === 'consultation') {
     if (p.budgetRange === '3-6' || p.budgetRange === '6-plus') return 'hot';
     return 'warm';
   }
   const msg = (p.message || '').toLowerCase();
+  if (msg.includes('site visit') || msg.includes('visit this weekend')) {
+    return isUnder1Cr ? 'warm' : 'hot';
+  }
+  if (msg.includes('call') || msg.includes('floor plan') || p.location?.trim()) {
+    return 'warm';
+  }
   if (msg.includes('bhk') || msg.includes('kokapet') || msg.includes('tellapur') || msg.includes('kondapur')) {
     return 'warm';
   }

@@ -1,4 +1,10 @@
-export type LeadSource = 'project_enquiry' | 'consultation' | 'callback' | 'manual';
+export type LeadSource =
+  | 'project_enquiry'
+  | 'consultation'
+  | 'callback'
+  | 'whatsapp'
+  | 'instagram'
+  | 'manual';
 export type LeadStatus = 'new' | 'follow_up' | 'appointment' | 'closed';
 export type CallOutcome =
   | 'not_contacted'
@@ -64,6 +70,7 @@ export interface WebsiteLeadPayload {
   projectName?: string;
   location?: string;
   budgetRange?: string;
+  leadTemp?: 'hot' | 'warm' | 'cold';
   bhk?: string;
   propertyType?: string;
   message?: string;
