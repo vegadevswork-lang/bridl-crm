@@ -214,8 +214,10 @@ export function CrmDashboard() {
       }
       const temp = (l.details?.leadTemp as string | undefined)?.toLowerCase() || '';
       const hasSocialTemp = ['hot', 'warm', 'cold'].includes(temp);
+      const hasSocialDetails =
+        Boolean(l.details?.location) || Boolean(l.details?.budgetRange);
       const effectiveSource: LeadSource =
-        l.source === 'callback' && hasSocialTemp ? 'instagram' : l.source;
+        l.source === 'callback' && (hasSocialTemp || hasSocialDetails) ? 'instagram' : l.source;
 
       if (sourceFilter !== 'all' && effectiveSource !== sourceFilter) return false;
       if (priorityFilter !== 'all') {
@@ -582,30 +584,39 @@ export function CrmDashboard() {
                             typeof lead.details?.leadTemp === 'string'
                               ? lead.details.leadTemp.toLowerCase()
                               : '';
+                          const detailLocation =
+                            typeof lead.details?.location === 'string'
+                              ? lead.details.location.trim()
+                              : '';
+                          const detailBudget =
+                            typeof lead.details?.budgetRange === 'string'
+                              ? lead.details.budgetRange.trim()
+                              : '';
+                          const detailAction =
+                            typeof lead.details?.message === 'string'
+                              ? lead.details.message.trim()
+                              : '';
                           const isSocialLead =
                             lead.source === 'instagram' ||
                             lead.source === 'whatsapp' ||
                             (lead.source === 'callback' &&
-                              ['hot', 'warm', 'cold'].includes(rawTemp));
+                              (['hot', 'warm', 'cold'].includes(rawTemp) ||
+                                Boolean(detailLocation) ||
+                                Boolean(detailBudget)));
                           const displaySource =
                             lead.source === 'whatsapp'
                               ? 'WhatsApp'
                               : lead.source === 'instagram' || isSocialLead
                                 ? 'Instagram'
                                 : SOURCE_META[lead.source] || lead.source;
-                          const detailLocation =
-                            typeof lead.details?.location === 'string'
-                              ? lead.details.location.trim()
-                              : '';
-                          const detailAction =
-                            typeof lead.details?.message === 'string'
-                              ? lead.details.message.trim()
-                              : '';
                           const propertyTop = isSocialLead
                             ? detailLocation || lead.property_label
                             : lead.property_label;
                           const propertyBottom = isSocialLead
-                            ? detailAction || (lead.summary !== propertyTop ? lead.summary : '')
+                            ? detailAction ||
+                              (lead.summary !== propertyTop
+                                ? lead.summary.replace(/^Chatbot:\s*/i, '')
+                                : '')
                             : lead.summary && lead.summary !== propertyTop
                               ? lead.summary
                               : '';
