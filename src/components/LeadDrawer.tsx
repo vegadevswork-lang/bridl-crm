@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
+  BellRing,
   Calendar,
   CalendarCheck,
   Check,
   CheckCircle2,
+  Download,
   Mail,
   MessageSquare,
   Mic,
@@ -13,6 +15,10 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import {
+  buildGoogleCalendarUrl,
+  downloadIcsReminder,
+} from '@/lib/calendar';
 import {
   formatShortDateTime,
   getInitials,
@@ -439,6 +445,27 @@ export function LeadDrawer({
                     {savingFollowUp ? 'Saving...' : 'Save'}
                   </button>
                 </div>
+                {lead.follow_up_at && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-3">
+                    <a
+                      href={buildGoogleCalendarUrl(lead, lead.follow_up_at, 'follow_up')}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-[#103492] transition hover:bg-blue-100"
+                    >
+                      <BellRing className="h-3.5 w-3.5" />
+                      Set Alarm (Google Calendar)
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => downloadIcsReminder(lead, lead.follow_up_at!, 'follow_up')}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      iPhone / .ics Alarm
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Notes */}
@@ -628,6 +655,27 @@ export function LeadDrawer({
                     ? formatShortDateTime(lead.appointment_at)
                     : 'Not scheduled yet'}
                 </div>
+                {lead.appointment_at && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <a
+                      href={buildGoogleCalendarUrl(lead, lead.appointment_at, 'appointment')}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-[#103492] transition hover:bg-blue-100"
+                    >
+                      <BellRing className="h-3.5 w-3.5" />
+                      Set Alarm (Google Calendar)
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => downloadIcsReminder(lead, lead.appointment_at!, 'appointment')}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      iPhone / .ics Alarm
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )}
