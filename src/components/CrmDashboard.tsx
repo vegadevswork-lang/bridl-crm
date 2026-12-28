@@ -540,6 +540,7 @@ export function CrmDashboard() {
                     className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
                   >
                     <option value="all">All Sources</option>
+                    <option value="meta_ads">Meta Ads</option>
                     <option value="instagram">Instagram</option>
                     <option value="whatsapp">WhatsApp</option>
                     <option value="project_enquiry">Project Enquiry</option>
@@ -603,23 +604,33 @@ export function CrmDashboard() {
                               (['hot', 'warm', 'cold'].includes(rawTemp) ||
                                 Boolean(detailLocation) ||
                                 Boolean(detailBudget)));
-                          const displaySource =
-                            lead.source === 'whatsapp'
+                          const detailPlatform =
+                            typeof lead.details?.platform === 'string'
+                              ? lead.details.platform.trim().toUpperCase()
+                              : '';
+                          const isMetaAd = lead.source === 'meta_ads';
+                          const displaySource = isMetaAd
+                            ? detailPlatform
+                              ? `Meta Ads · ${detailPlatform}`
+                              : 'Meta Ads'
+                            : lead.source === 'whatsapp'
                               ? 'WhatsApp'
                               : lead.source === 'instagram' || isSocialLead
                                 ? 'Instagram'
                                 : SOURCE_META[lead.source] || lead.source;
-                          const propertyTop = isSocialLead
-                            ? detailLocation || lead.property_label
-                            : lead.property_label;
-                          const propertyBottom = isSocialLead
-                            ? detailAction ||
-                              (lead.summary !== propertyTop
-                                ? lead.summary.replace(/^Chatbot:\s*/i, '')
-                                : '')
-                            : lead.summary && lead.summary !== propertyTop
-                              ? lead.summary
-                              : '';
+                          const propertyTop =
+                            isSocialLead || isMetaAd
+                              ? detailLocation || lead.property_label
+                              : lead.property_label;
+                          const propertyBottom =
+                            isSocialLead || isMetaAd
+                              ? detailAction ||
+                                (lead.summary !== propertyTop
+                                  ? lead.summary.replace(/^Chatbot:\s*/i, '')
+                                  : '')
+                              : lead.summary && lead.summary !== propertyTop
+                                ? lead.summary
+                                : '';
                           return (
                             <tr
                               key={lead.id}

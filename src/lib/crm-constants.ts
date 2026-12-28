@@ -58,6 +58,7 @@ export const SOURCE_META: Record<LeadSource, string> = {
   callback: 'Chatbot',
   whatsapp: 'WhatsApp',
   instagram: 'Instagram',
+  meta_ads: 'Meta Ads',
   manual: 'Manual Entry',
 };
 

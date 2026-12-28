@@ -8,7 +8,7 @@ create table if not exists public.leads (
   phone text not null,
   phone_normalized text not null unique,
   email text,
-  source text not null check (source in ('project_enquiry', 'consultation', 'callback', 'whatsapp', 'instagram', 'manual')),
+  source text not null check (source in ('project_enquiry', 'consultation', 'callback', 'whatsapp', 'instagram', 'meta_ads', 'manual')),
   property_label text not null default 'Hyderabad Advisory',
   summary text not null,
   priority text not null default 'warm' check (priority in ('hot', 'warm', 'normal')),

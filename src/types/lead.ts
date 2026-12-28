@@ -4,6 +4,7 @@ export type LeadSource =
   | 'callback'
   | 'whatsapp'
   | 'instagram'
+  | 'meta_ads'
   | 'manual';
 export type LeadStatus = 'new' | 'follow_up' | 'appointment' | 'closed';
 export type CallOutcome =

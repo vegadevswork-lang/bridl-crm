@@ -60,6 +60,7 @@ export function normalizeSource(formType?: string): LeadSource {
   if (formType === 'consultation') return 'consultation';
   if (formType === 'whatsapp') return 'whatsapp';
   if (formType === 'instagram') return 'instagram';
+  if (formType === 'meta_ads') return 'meta_ads';
   if (formType === 'manual') return 'manual';
   return 'callback';
 }
@@ -72,7 +73,7 @@ export function buildPropertyLabel(source: LeadSource, p: WebsiteLeadPayload): s
     const parts = [p.location, p.bhk ? `(${p.bhk})` : undefined].filter(Boolean);
     return parts.join(' ') || p.propertyType || 'Hyderabad Consultation';
   }
-  if (source === 'instagram' || source === 'whatsapp' || p.location?.trim()) {
+  if (source === 'instagram' || source === 'whatsapp' || source === 'meta_ads' || p.location?.trim()) {
     if (p.location?.trim()) return p.location.trim();
     if (budget) return budget;
   }
@@ -223,10 +224,16 @@ export function buildLeadSummary(source: LeadSource, p: WebsiteLeadPayload): str
     const parts = [p.propertyType, p.bhk, budget, p.location].filter(Boolean);
     return parts.join(' · ') || '1-on-1 Consultation';
   }
-  if (source === 'instagram' || source === 'whatsapp') {
+  if (source === 'instagram' || source === 'whatsapp' || source === 'meta_ads') {
     const budget = p.budgetRange ? BUDGET_LABELS[p.budgetRange] ?? p.budgetRange : undefined;
     const parts = [p.message?.trim(), budget, p.location?.trim()].filter(Boolean);
-    return parts.join(' · ') || `${source === 'instagram' ? 'Instagram' : 'WhatsApp'} enquiry`;
+    const label =
+      source === 'instagram'
+        ? 'Instagram'
+        : source === 'whatsapp'
+          ? 'WhatsApp'
+          : 'Meta Ads';
+    return parts.join(' · ') || `${label} enquiry`;
   }
   if (p.message?.trim()) {
     return `Chatbot: ${p.message.trim().slice(0, 100)}`;
