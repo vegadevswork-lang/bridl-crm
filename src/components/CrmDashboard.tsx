@@ -66,6 +66,8 @@ export function CrmDashboard() {
   const [statusFilter, setStatusFilter] = useState<'all' | LeadStatus>('all');
   const [sourceFilter, setSourceFilter] = useState<'all' | LeadSource>('all');
   const [priorityFilter, setPriorityFilter] = useState<'all' | LeadPriority>('all');
+  const [projectFilter, setProjectFilter] = useState('all');
+  const [locationFilter, setLocationFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedLead, setSelectedLead] = useState<LeadRecord | null>(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -205,6 +207,32 @@ export function CrmDashboard() {
     [leads],
   );
 
+  const projectOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const l of leads) {
+      const p =
+        (typeof l.details?.projectName === 'string' && l.details.projectName.trim()) ||
+        (l.source === 'project_enquiry' ? l.property_label.trim() : '');
+      if (p && !map.has(p.toLowerCase())) {
+        map.set(p.toLowerCase(), p);
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }, [leads]);
+
+  const locationOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const l of leads) {
+      const loc =
+        (typeof l.details?.location === 'string' && l.details.location.trim()) ||
+        (l.source === 'meta_ads' ? l.property_label.trim() : '');
+      if (loc && !map.has(loc.toLowerCase())) {
+        map.set(loc.toLowerCase(), loc);
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }, [leads]);
+
   const filteredLeads = useMemo(() => {
     const q = search.trim().toLowerCase();
     return leads.filter((l) => {
@@ -226,13 +254,27 @@ export function CrmDashboard() {
         const mapped = temp === 'hot' ? 'hot' : temp === 'warm' ? 'warm' : 'normal';
         if (mapped !== priorityFilter) return false;
       }
+      if (projectFilter !== 'all') {
+        const p = (
+          (typeof l.details?.projectName === 'string' && l.details.projectName.trim()) ||
+          (l.source === 'project_enquiry' ? l.property_label.trim() : '')
+        ).toLowerCase();
+        if (p !== projectFilter.toLowerCase()) return false;
+      }
+      if (locationFilter !== 'all') {
+        const loc = (
+          (typeof l.details?.location === 'string' && l.details.location.trim()) ||
+          (l.source === 'meta_ads' ? l.property_label.trim() : '')
+        ).toLowerCase();
+        if (loc !== locationFilter.toLowerCase()) return false;
+      }
       if (q) {
         const hay = `${l.name} ${l.phone} ${l.property_label} ${l.summary}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [leads, section, statusFilter, sourceFilter, priorityFilter, search]);
+  }, [leads, section, statusFilter, sourceFilter, priorityFilter, projectFilter, locationFilter, search]);
 
   if (!authReady) {
     return (
@@ -523,6 +565,32 @@ export function CrmDashboard() {
                 )}
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={projectFilter}
+                    onChange={(e) => setProjectFilter(e.target.value)}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                  >
+                    <option value="all">All Projects</option>
+                    {projectOptions.map((proj) => (
+                      <option key={proj} value={proj}>
+                        {proj}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={locationFilter}
+                    onChange={(e) => setLocationFilter(e.target.value)}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                  >
+                    <option value="all">All Locations</option>
+                    {locationOptions.map((loc) => (
+                      <option key={loc} value={loc}>
+                        {loc}
+                      </option>
+                    ))}
+                  </select>
+
                   <select
                     value={priorityFilter}
                     onChange={(e) => setPriorityFilter(e.target.value as 'all' | LeadPriority)}

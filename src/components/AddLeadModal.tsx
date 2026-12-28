@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { X } from 'lucide-react';
-import { REAL_PROPERTIES } from '@/lib/crm-constants';
 import type { LeadRecord } from '@/types/lead';
 
 interface AddLeadModalProps {
@@ -21,7 +20,8 @@ export function AddLeadModal({
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [propertyName, setPropertyName] = useState(REAL_PROPERTIES[0].name);
+  const [propertyName, setPropertyName] = useState('');
+  const [location, setLocation] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -32,7 +32,6 @@ export function AddLeadModal({
     setSaving(true);
     setError('');
     try {
-      const prop = REAL_PROPERTIES.find((p) => p.name === propertyName);
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
@@ -44,9 +43,8 @@ export function AddLeadModal({
           name: name.trim(),
           phone: phone.trim(),
           email: email.trim() || undefined,
-          projectId: prop?.id,
-          projectName: propertyName,
-          location: prop?.locality || 'Hyderabad',
+          projectName: propertyName.trim() || undefined,
+          location: location.trim() || undefined,
           consent: true,
         }),
       });
@@ -59,6 +57,8 @@ export function AddLeadModal({
       setName('');
       setPhone('');
       setEmail('');
+      setPropertyName('');
+      setLocation('');
       onClose();
     } catch {
       setError('Network error while adding lead.');
@@ -101,7 +101,7 @@ export function AddLeadModal({
               required
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="+91 98765 43210"
+              placeholder="+91 91234 56780"
               className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-[#103492] focus:outline-none"
             />
           </label>
@@ -118,18 +118,25 @@ export function AddLeadModal({
           </label>
 
           <label className="block">
-            <span className="text-xs font-semibold text-slate-700">Interested Property</span>
-            <select
+            <span className="text-xs font-semibold text-slate-700">Interested Property / Project</span>
+            <input
+              type="text"
               value={propertyName}
               onChange={(e) => setPropertyName(e.target.value)}
+              placeholder="e.g. Brigade Barcelona, Vertex Florenza"
               className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#103492] focus:outline-none"
-            >
-              {REAL_PROPERTIES.map((p) => (
-                <option key={p.id} value={p.name}>
-                  {p.name} ({p.locality})
-                </option>
-              ))}
-            </select>
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-xs font-semibold text-slate-700">Location</span>
+            <input
+              type="text"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="e.g. Kokapet, Kollur, Kondapur"
+              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#103492] focus:outline-none"
+            />
           </label>
 
           {error && <p className="text-xs font-medium text-rose-600">{error}</p>}
