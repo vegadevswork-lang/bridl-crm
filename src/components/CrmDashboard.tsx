@@ -502,6 +502,7 @@ export function CrmDashboard() {
           {section === 'properties' && (
             <PropertiesView
               leads={leads}
+              accessToken={session?.access_token}
               onFilterByProperty={(propName) => {
                 setSearch(propName);
                 setStatusFilter('all');
