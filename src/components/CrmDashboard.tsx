@@ -20,10 +20,12 @@ import {
 import { getSupabaseBrowser, isSupabaseConfigured } from '@/lib/supabase';
 import { deriveLeadStatus } from '@/lib/lead-utils';
 import {
+  CALLER_BADGE,
   formatShortDateTime,
   getInitials,
   OUTCOME_META,
   PRIORITY_META,
+  SALES_CALLERS,
   SOURCE_META,
   STATUS_META,
 } from '@/lib/crm-constants';
@@ -68,7 +70,10 @@ export function CrmDashboard() {
   const [priorityFilter, setPriorityFilter] = useState<'all' | LeadPriority>('all');
   const [projectFilter, setProjectFilter] = useState('all');
   const [locationFilter, setLocationFilter] = useState('all');
+  const [callerFilter, setCallerFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const [userRole, setUserRole] = useState<'admin' | 'caller'>('caller');
+  const [callerName, setCallerName] = useState<string | null>(null);
   const [selectedLead, setSelectedLead] = useState<LeadRecord | null>(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [savingRows, setSavingRows] = useState<Record<string, boolean>>({});
@@ -102,6 +107,21 @@ export function CrmDashboard() {
       if (res.ok) {
         const data = await res.json();
         setLeads(data.leads || []);
+        if (data.access?.role) {
+          setUserRole(data.access.role);
+          setCallerName(data.access.callerName || null);
+        } else if (data.mode === 'local') {
+          setUserRole('admin');
+          setCallerName('Raghavendra');
+        }
+      } else if (res.status === 403) {
+        setAuthError('This account has no CRM role assigned. Contact admin.');
+        setLeads([]);
+        setUserRole('caller');
+        setCallerName(null);
+        if (!localMode) {
+          await getSupabaseBrowser().auth.signOut();
+        }
       }
     } finally {
       setLoading(false);
@@ -130,6 +150,13 @@ export function CrmDashboard() {
     await supabase.auth.signOut();
     setLeads([]);
     setSelectedLead(null);
+    setUserRole('caller');
+    setCallerName(null);
+    setCallerFilter('all');
+    setSection('leads');
+    setEmail('');
+    setPassword('');
+    setAuthError('');
   };
 
   const patchLeadRow = async (
@@ -268,13 +295,21 @@ export function CrmDashboard() {
         ).toLowerCase();
         if (loc !== locationFilter.toLowerCase()) return false;
       }
+      if (callerFilter !== 'all') {
+        const assigned = (l.assigned_to || '').trim();
+        if (callerFilter === 'unassigned') {
+          if (assigned) return false;
+        } else if (assigned !== callerFilter) {
+          return false;
+        }
+      }
       if (q) {
-        const hay = `${l.name} ${l.phone} ${l.property_label} ${l.summary}`.toLowerCase();
+        const hay = `${l.name} ${l.phone} ${l.property_label} ${l.summary} ${l.assigned_to || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [leads, section, statusFilter, sourceFilter, priorityFilter, projectFilter, locationFilter, search]);
+  }, [leads, section, statusFilter, sourceFilter, priorityFilter, projectFilter, locationFilter, callerFilter, search]);
 
   if (!authReady) {
     return (
@@ -289,6 +324,7 @@ export function CrmDashboard() {
       <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
         <form
           onSubmit={handleLogin}
+          autoComplete="off"
           className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-7 shadow-sm"
         >
           <div className="text-xs font-bold uppercase tracking-widest text-[#103492]">
@@ -312,6 +348,7 @@ export function CrmDashboard() {
                 type="email"
                 required
                 value={email}
+                autoComplete="off"
                 onChange={(e) => setEmail(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-[#103492] focus:outline-none"
                 placeholder="consultant@bridl360.in"
@@ -323,6 +360,7 @@ export function CrmDashboard() {
                 type="password"
                 required
                 value={password}
+                autoComplete="new-password"
                 onChange={(e) => setPassword(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-[#103492] focus:outline-none"
                 placeholder="••••••••"
@@ -352,7 +390,9 @@ export function CrmDashboard() {
       badge: followUpBadgeCount,
     },
     { id: 'appointments', label: 'Appointments', icon: <CalendarDays className="h-4 w-4" /> },
-    { id: 'properties', label: 'Properties', icon: <Building2 className="h-4 w-4" /> },
+    ...(userRole === 'admin'
+      ? [{ id: 'properties' as NavSection, label: 'Properties', icon: <Building2 className="h-4 w-4" /> }]
+      : []),
   ];
 
   return (
@@ -499,7 +539,7 @@ export function CrmDashboard() {
             <AppointmentsView leads={leads} onOpenLead={setSelectedLead} />
           )}
 
-          {section === 'properties' && (
+          {section === 'properties' && userRole === 'admin' && (
             <PropertiesView
               leads={leads}
               accessToken={session?.access_token}
@@ -520,6 +560,7 @@ export function CrmDashboard() {
                   </h1>
                   <p className="text-sm text-slate-500">
                     {filteredLeads.length} {filteredLeads.length === 1 ? 'enquiry' : 'enquiries'}
+                    {userRole === 'caller' && callerName ? ` · Showing only ${callerName}'s leads` : ''}
                   </p>
                 </div>
               </div>
@@ -566,6 +607,22 @@ export function CrmDashboard() {
                 )}
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {userRole === 'admin' && (
+                    <select
+                      value={callerFilter}
+                      onChange={(e) => setCallerFilter(e.target.value)}
+                      className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                    >
+                      <option value="all">All Callers</option>
+                      {SALES_CALLERS.map((caller) => (
+                        <option key={caller} value={caller}>
+                          {caller}
+                        </option>
+                      ))}
+                      <option value="unassigned">Unassigned</option>
+                    </select>
+                  )}
+
                   <select
                     value={projectFilter}
                     onChange={(e) => setProjectFilter(e.target.value)}
@@ -734,8 +791,18 @@ export function CrmDashboard() {
                                           );
                                         })()}
                                     </div>
-                                    <div className="text-[11px] text-slate-400">
-                                      {displaySource}
+                                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                                      <span>{displaySource}</span>
+                                      {lead.assigned_to && (
+                                        <span
+                                          className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                                            CALLER_BADGE[lead.assigned_to] ||
+                                            'bg-slate-100 text-slate-600 border-slate-200'
+                                          }`}
+                                        >
+                                          {lead.assigned_to}
+                                        </span>
+                                      )}
                                     </div>
                                   </div>
                                 </div>
@@ -850,6 +917,7 @@ export function CrmDashboard() {
       <LeadDrawer
         lead={selectedLead}
         accessToken={session?.access_token ?? ''}
+        isAdmin={userRole === 'admin'}
         onClose={() => setSelectedLead(null)}
         onUpdated={(updated) => {
           setSelectedLead(updated);

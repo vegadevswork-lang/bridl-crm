@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin, isSupabaseAdminConfigured } from '@/lib/supabase';
-import { requireCrmUser } from '@/lib/lead-utils';
+import { getCrmAccess, requireCrmUser } from '@/lib/lead-utils';
 import type { ApprovalStatus } from '@/types/property';
 
 const VALID_APPROVALS = new Set<ApprovalStatus>(['pending', 'approved', 'rejected']);
@@ -13,6 +13,9 @@ export async function PATCH(
   if (useSupabase) {
     const user = await requireCrmUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (getCrmAccess(user).role !== 'admin') {
+      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    }
   }
 
   const { id } = await context.params;
@@ -57,6 +60,9 @@ export async function DELETE(
   if (useSupabase) {
     const user = await requireCrmUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (getCrmAccess(user).role !== 'admin') {
+      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+    }
   }
 
   const { id } = await context.params;

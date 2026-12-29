@@ -23,6 +23,7 @@ import {
   formatShortDateTime,
   getInitials,
   OUTCOME_META,
+  SALES_CALLERS,
   SOURCE_META,
   STATUS_META,
 } from '@/lib/crm-constants';
@@ -36,6 +37,7 @@ import type {
 interface LeadDrawerProps {
   lead: LeadRecord | null;
   accessToken: string;
+  isAdmin?: boolean;
   onClose: () => void;
   onUpdated: (lead: LeadRecord) => void;
 }
@@ -60,6 +62,7 @@ function formatDateTimeLocal(iso: string | null): string {
 export function LeadDrawer({
   lead,
   accessToken,
+  isAdmin = true,
   onClose,
   onUpdated,
 }: LeadDrawerProps) {
@@ -410,6 +413,39 @@ export function LeadDrawer({
                     );
                   })}
                 </div>
+              </div>
+
+              {/* Assigned Sales Caller */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Assigned Caller
+                </span>
+                {isAdmin ? (
+                  <select
+                    value={lead.assigned_to || ''}
+                    onChange={async (e) => {
+                      const nextVal = e.target.value || null;
+                      const updated = await patchLead({ assigned_to: nextVal });
+                      if (updated) {
+                        showToast(nextVal ? `Assigned to ${nextVal}` : 'Unassigned');
+                      } else {
+                        showToast('Could not update caller');
+                      }
+                    }}
+                    className="cursor-pointer rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800"
+                  >
+                    <option value="">Unassigned</option>
+                    {SALES_CALLERS.map((caller) => (
+                      <option key={caller} value={caller}>
+                        {caller}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700">
+                    {lead.assigned_to || 'Unassigned'}
+                  </span>
+                )}
               </div>
 
               {/* Schedule Follow-up */}

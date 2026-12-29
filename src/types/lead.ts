@@ -30,6 +30,7 @@ export interface LeadRecord {
   call_outcome: CallOutcome;
   follow_up_at: string | null;
   appointment_at: string | null;
+  assigned_to?: string | null;
   notes: string;
   details: Record<string, unknown>;
   created_at: string;

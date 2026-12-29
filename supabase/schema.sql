@@ -16,6 +16,7 @@ create table if not exists public.leads (
   call_outcome text not null default 'not_contacted' check (call_outcome in ('not_contacted', 'interested', 'not_picked', 'call_later', 'not_interested', 'deal_won')),
   follow_up_at timestamptz,
   appointment_at timestamptz,
+  assigned_to text,
   notes text default '',
   details jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),

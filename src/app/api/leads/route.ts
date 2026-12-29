@@ -6,6 +6,7 @@ import {
   buildLeadSummary,
   buildPropertyLabel,
   computeLeadPriority,
+  getCrmAccess,
   higherPriority,
   normalizePhone,
   normalizeSource,
@@ -26,11 +27,24 @@ export async function OPTIONS(req: Request) {
 export async function GET(req: Request) {
   const useSupabase = isSupabaseAdminConfigured();
 
+  let access: { role: 'admin' | 'caller'; callerName: string | null } = {
+    role: 'admin',
+    callerName: 'Raghavendra',
+  };
+
   if (useSupabase) {
     const user = await requireCrmUser(req);
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    const resolved = getCrmAccess(user);
+    if (resolved.role === 'none') {
+      return NextResponse.json(
+        { error: 'Account has no CRM role assigned. Contact admin.' },
+        { status: 403 },
+      );
+    }
+    access = { role: resolved.role, callerName: resolved.callerName };
   }
 
   const { searchParams } = new URL(req.url);
@@ -64,10 +78,17 @@ export async function GET(req: Request) {
 
   if (source && source !== 'all') query = query.eq('source', source);
   if (status && status !== 'all') query = query.eq('status', status);
+  // Strict server-side isolation: callers can ONLY read their own assigned leads
+  if (access.role === 'caller' && access.callerName) {
+    query = query.eq('assigned_to', access.callerName);
+  }
   if (q) {
-    query = query.or(
-      `name.ilike.%${q}%,phone.ilike.%${q}%,property_label.ilike.%${q}%,summary.ilike.%${q}%`,
-    );
+    const safeQ = q.replace(/[,()*%]/g, '').trim();
+    if (safeQ) {
+      query = query.or(
+        `name.ilike.%${safeQ}%,phone.ilike.%${safeQ}%,property_label.ilike.%${safeQ}%,summary.ilike.%${safeQ}%`,
+      );
+    }
   }
 
   const { data, error } = await query;
@@ -75,7 +96,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ leads: data ?? [], mode: 'supabase' });
+  return NextResponse.json({ leads: data ?? [], mode: 'supabase', access });
 }
 
 export async function POST(req: Request) {
@@ -93,8 +114,19 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Invalid site key' }, { status: 401, headers: cors });
     }
   }
-  if (useSupabase && hasAuth && !(await requireCrmUser(req))) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: cors });
+  let postCallerName: string | null = null;
+  if (useSupabase && hasAuth) {
+    const user = await requireCrmUser(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: cors });
+    }
+    const resolved = getCrmAccess(user);
+    if (resolved.role === 'none') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403, headers: cors });
+    }
+    if (resolved.role === 'caller') {
+      postCallerName = resolved.callerName;
+    }
   }
 
   if (!hasAuth) {
@@ -273,6 +305,16 @@ export async function POST(req: Request) {
       priority,
     );
 
+    // Keep the original caller on duplicate enquiries so there is zero confusion.
+    // Only assign a caller if the existing row had none yet.
+    let nextAssignedTo: string | null | undefined = existing.assigned_to;
+    if (!nextAssignedTo) {
+      const { data: rrCaller } = await supabase.rpc('claim_next_caller');
+      if (typeof rrCaller === 'string' && rrCaller) {
+        nextAssignedTo = rrCaller;
+      }
+    }
+
     const { data: updated, error: updateErr } = await supabase
       .from('leads')
       .update({
@@ -284,6 +326,7 @@ export async function POST(req: Request) {
         summary:
           summary.length >= (existing.summary || '').length ? summary : existing.summary,
         priority: nextPriority,
+        ...(nextAssignedTo ? { assigned_to: nextAssignedTo } : {}),
         details: mergedDetails,
         updated_at: new Date().toISOString(),
       })
@@ -308,21 +351,40 @@ export async function POST(req: Request) {
     );
   }
 
+  // If a sales caller manually adds their own walk-in lead, keep it assigned to them.
+  // Otherwise atomically claim the next caller in round-robin order (Vamshi -> Gopi -> Raghavendra).
+  let assignedTo: string | null = postCallerName;
+  if (!assignedTo) {
+    try {
+      const { data: rrCaller } = await supabase.rpc('claim_next_caller');
+      if (typeof rrCaller === 'string' && rrCaller) {
+        assignedTo = rrCaller;
+      }
+    } catch {
+      // Graceful fallback if round_robin_migration.sql has not been run yet
+    }
+  }
+
+  const insertPayload: Record<string, unknown> = {
+    name: body.name.trim(),
+    phone: phoneDisplay,
+    phone_normalized: phoneNormalized,
+    email: body.email?.trim() || null,
+    source,
+    property_label: propertyLabel,
+    summary,
+    priority,
+    status: 'new',
+    call_outcome: 'not_contacted',
+    details,
+  };
+  if (assignedTo) {
+    insertPayload.assigned_to = assignedTo;
+  }
+
   const { data: created, error: insertErr } = await supabase
     .from('leads')
-    .insert({
-      name: body.name.trim(),
-      phone: phoneDisplay,
-      phone_normalized: phoneNormalized,
-      email: body.email?.trim() || null,
-      source,
-      property_label: propertyLabel,
-      summary,
-      priority,
-      status: 'new',
-      call_outcome: 'not_contacted',
-      details,
-    })
+    .insert(insertPayload)
     .select('*')
     .single();
 

@@ -23,7 +23,16 @@ export function getSupabaseBrowser(): SupabaseClient {
     if (!url || !anonKey) {
       throw new Error('Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY');
     }
-    browserClient = createClient(url, anonKey);
+    browserClient = createClient(url, anonKey, {
+      auth: {
+        // Use sessionStorage so auth tokens automatically clear when the tab/browser closes
+        // (never persists long-lived tokens in localStorage on shared devices).
+        storage: typeof window !== 'undefined' ? window.sessionStorage : undefined,
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: false,
+      },
+    });
   }
   return browserClient;
 }

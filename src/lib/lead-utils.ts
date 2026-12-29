@@ -304,3 +304,56 @@ export async function requireCrmUser(req: Request) {
   if (error || !data.user) return null;
   return data.user;
 }
+
+const ADMIN_EMAILS = new Set(['connect@bridl360.com', 'connect@bridl360.in']);
+const ALLOWED_CALLERS = new Set(['Vamshi', 'Gopi', 'Raghavendra']);
+
+export interface CrmAccess {
+  userId: string;
+  email: string;
+  role: 'admin' | 'caller' | 'none';
+  callerName: string | null;
+}
+
+/**
+ * Derives RBAC strictly from server-controlled app_metadata (never client-editable user_metadata).
+ * Fails closed ('none') for any untagged account.
+ */
+export function getCrmAccess(user: {
+  id: string;
+  email?: string;
+  app_metadata?: Record<string, unknown>;
+}): CrmAccess {
+  const email = (user.email || '').trim().toLowerCase();
+  const appMeta = user.app_metadata || {};
+  const metaRole = typeof appMeta.role === 'string' ? appMeta.role.toLowerCase() : '';
+  const metaCaller = typeof appMeta.caller_name === 'string' ? appMeta.caller_name.trim() : '';
+
+  if (metaRole === 'admin' || ADMIN_EMAILS.has(email)) {
+    return {
+      userId: user.id,
+      email,
+      role: 'admin',
+      callerName: ALLOWED_CALLERS.has(metaCaller) ? metaCaller : 'Raghavendra',
+    };
+  }
+
+  if (metaRole === 'caller' && ALLOWED_CALLERS.has(metaCaller)) {
+    return {
+      userId: user.id,
+      email,
+      role: 'caller',
+      callerName: metaCaller,
+    };
+  }
+
+  return { userId: user.id, email, role: 'none', callerName: null };
+}
+
+export function canAccessLead(access: CrmAccess, assignedTo?: string | null): boolean {
+  if (access.role === 'admin') return true;
+  if (access.role === 'caller' && access.callerName) {
+    return (assignedTo || '').trim() === access.callerName;
+  }
+  return false;
+}

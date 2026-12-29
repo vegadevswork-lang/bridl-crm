@@ -1,11 +1,14 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin, isSupabaseAdminConfigured } from '@/lib/supabase';
 import {
+  canAccessLead,
   deriveLeadStatus,
+  getCrmAccess,
   isValidIsoOrNull,
   isValidOutcome,
   requireCrmUser,
   sameTimestamp,
+  type CrmAccess,
 } from '@/lib/lead-utils';
 import {
   createLocalActivity,
@@ -13,6 +16,7 @@ import {
   updateLocalLeadFields,
   writeLocalDb,
 } from '@/lib/local-store';
+import { SALES_CALLERS } from '@/lib/crm-constants';
 import type { CallOutcome, LeadStatus } from '@/types/lead';
 
 export async function GET(
@@ -20,9 +24,14 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ) {
   const useSupabase = isSupabaseAdminConfigured();
+  let access: CrmAccess | null = null;
   if (useSupabase) {
     const user = await requireCrmUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    access = getCrmAccess(user);
+    if (access.role === 'none') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
   }
 
   const { id } = await context.params;
@@ -62,6 +71,9 @@ export async function GET(
   if (leadErr || !lead) {
     return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
   }
+  if (access && !canAccessLead(access, lead.assigned_to)) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
   if (actErr) {
     return NextResponse.json({ error: actErr.message }, { status: 500 });
   }
@@ -79,9 +91,14 @@ export async function PATCH(
 ) {
   const useSupabase = isSupabaseAdminConfigured();
   let userEmail = 'local-admin';
+  let patchAccess: CrmAccess | null = null;
   if (useSupabase) {
     const user = await requireCrmUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    patchAccess = getCrmAccess(user);
+    if (patchAccess.role === 'none') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
     userEmail = user.email || 'admin';
   }
 
@@ -93,6 +110,7 @@ export async function PATCH(
     appointment_at?: string | null;
     notes?: string;
     property_label?: string;
+    assigned_to?: string | null;
   };
 
   if (body.call_outcome !== undefined && !isValidOutcome(body.call_outcome)) {
@@ -127,6 +145,12 @@ export async function PATCH(
   if (!existing) {
     return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
   }
+  if (patchAccess && !canAccessLead(patchAccess, existing.assigned_to)) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+  if (body.assigned_to !== undefined && patchAccess && patchAccess.role !== 'admin') {
+    return NextResponse.json({ error: 'Only admin can reassign leads' }, { status: 403 });
+  }
 
   const nextOutcome = (body.call_outcome ?? existing.call_outcome) as CallOutcome;
   const nextFollowUp =
@@ -136,6 +160,17 @@ export async function PATCH(
   const nextNotes = body.notes !== undefined ? body.notes : existing.notes;
   const nextProperty =
     body.property_label !== undefined ? body.property_label : existing.property_label;
+  const nextAssignedTo =
+    body.assigned_to !== undefined ? body.assigned_to || null : existing.assigned_to || null;
+
+  if (
+    body.assigned_to !== undefined &&
+    body.assigned_to !== null &&
+    body.assigned_to !== '' &&
+    !(SALES_CALLERS as readonly string[]).includes(body.assigned_to)
+  ) {
+    return NextResponse.json({ error: 'Invalid caller assignment' }, { status: 400 });
+  }
 
   const derivedStatus = deriveLeadStatus({
     call_outcome: nextOutcome,
@@ -149,6 +184,7 @@ export async function PATCH(
     !sameTimestamp(nextAppointment, existing.appointment_at) ||
     nextNotes !== existing.notes ||
     nextProperty !== existing.property_label ||
+    nextAssignedTo !== (existing.assigned_to || null) ||
     derivedStatus !== existing.status;
 
   // Short-circuit: zero DB writes when nothing actually changed
@@ -165,6 +201,7 @@ export async function PATCH(
   if (body.appointment_at !== undefined) updates.appointment_at = body.appointment_at;
   if (body.notes !== undefined) updates.notes = body.notes;
   if (body.property_label !== undefined) updates.property_label = body.property_label;
+  if (body.assigned_to !== undefined) updates.assigned_to = nextAssignedTo;
 
   const { data: updated, error } = await supabase
     .from('leads')
@@ -195,13 +232,29 @@ export async function POST(
 ) {
   const useSupabase = isSupabaseAdminConfigured();
   let userEmail = 'local-admin';
+  let noteAccess: CrmAccess | null = null;
   if (useSupabase) {
     const user = await requireCrmUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    noteAccess = getCrmAccess(user);
+    if (noteAccess.role === 'none') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
     userEmail = user.email || 'admin';
   }
 
   const { id } = await context.params;
+  if (useSupabase && noteAccess && noteAccess.role !== 'admin') {
+    const supabaseCheck = getSupabaseAdmin();
+    const { data: targetLead } = await supabaseCheck
+      .from('leads')
+      .select('assigned_to')
+      .eq('id', id)
+      .maybeSingle();
+    if (!targetLead || !canAccessLead(noteAccess, targetLead.assigned_to)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+  }
   const body = (await req.json()) as { note?: string };
   const note = body.note?.trim();
   if (!note) {

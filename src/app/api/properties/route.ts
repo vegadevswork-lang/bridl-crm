@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin, isSupabaseAdminConfigured } from '@/lib/supabase';
-import { requireCrmUser } from '@/lib/lead-utils';
+import { getCrmAccess, requireCrmUser } from '@/lib/lead-utils';
 
 export async function GET(req: Request) {
   const useSupabase = isSupabaseAdminConfigured();
@@ -11,6 +11,9 @@ export async function GET(req: Request) {
   const user = await requireCrmUser(req);
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  if (getCrmAccess(user).role !== 'admin') {
+    return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
   }
 
   const supabase = getSupabaseAdmin();

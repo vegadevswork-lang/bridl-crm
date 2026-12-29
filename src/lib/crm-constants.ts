@@ -52,6 +52,14 @@ export const OUTCOME_META: Record<
   },
 };
 
+export const SALES_CALLERS = ['Vamshi', 'Gopi', 'Raghavendra'] as const;
+
+export const CALLER_BADGE: Record<string, string> = {
+  Vamshi: 'bg-violet-50 text-violet-700 border-violet-200',
+  Gopi: 'bg-teal-50 text-teal-700 border-teal-200',
+  Raghavendra: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+};
+
 export const SOURCE_META: Record<LeadSource, string> = {
   project_enquiry: 'Project Enquiry',
   consultation: 'Consultation',

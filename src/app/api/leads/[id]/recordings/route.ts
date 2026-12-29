@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin, isSupabaseAdminConfigured } from '@/lib/supabase';
-import { requireCrmUser } from '@/lib/lead-utils';
+import { canAccessLead, getCrmAccess, requireCrmUser } from '@/lib/lead-utils';
 import {
   createLocalActivity,
   createLocalRecording,
@@ -26,13 +26,29 @@ export async function POST(
 ) {
   const useSupabase = isSupabaseAdminConfigured();
   let userEmail = 'local-admin';
+  let recAccess = null;
   if (useSupabase) {
     const user = await requireCrmUser(req);
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    recAccess = getCrmAccess(user);
+    if (recAccess.role === 'none') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
     userEmail = user.email || 'consultant';
   }
 
   const { id } = await context.params;
+  if (useSupabase && recAccess && recAccess.role !== 'admin') {
+    const supabaseCheck = getSupabaseAdmin();
+    const { data: targetLead } = await supabaseCheck
+      .from('leads')
+      .select('assigned_to')
+      .eq('id', id)
+      .maybeSingle();
+    if (!targetLead || !canAccessLead(recAccess, targetLead.assigned_to)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+  }
   const form = await req.formData();
   const file = form.get('audio');
   const note = String(form.get('note') || '').trim();
